@@ -103,7 +103,9 @@ public class LtiLoginInitiationEndpoint {
                     .sameSite(NewCookie.SameSite.NONE) // LTI launches originate cross-site
                     .build();
 
-            // Redirect to Keycloak's OIDC auth endpoint with kc_idp_hint to trigger the LTI broker flow
+            // Redirect to Keycloak's OIDC auth endpoint with kc_idp_hint to trigger the LTI broker flow.
+            // prompt=login forces re-auth so an existing SSO session (e.g. a different account) isn't
+            // silently reused; it's not forwarded to the platform, so the re-auth stays invisible.
             URI authUri = UriBuilder.fromUri(session.getContext().getUri().getBaseUri())
                     .path("realms/{realm}/protocol/openid-connect/auth")
                     .resolveTemplate("realm", realm.getName())
@@ -111,6 +113,7 @@ public class LtiLoginInitiationEndpoint {
                     .queryParam("redirect_uri", redirectUri)
                     .queryParam("response_type", "code")
                     .queryParam("scope", "openid")
+                    .queryParam("prompt", "login")
                     .queryParam("kc_idp_hint", idpModel.getAlias())
                     .build();
 
