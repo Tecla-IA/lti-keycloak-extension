@@ -194,6 +194,11 @@ public class LtiIdentityProvider extends AbstractIdentityProvider<LtiIdentityPro
             } catch (LtiJwtValidationException e) {
                 logger.errorf("LTI JWT validation failed: %s", e.getMessage());
                 return errorResponse("JWT validation failed: " + e.getMessage());
+            } catch (jakarta.ws.rs.WebApplicationException e) {
+                // Keycloak signals flow errors (e.g. different_user_authenticated) as
+                // ErrorPageException — surface its error page instead of masking it.
+                logger.error("LTI callback rejected by Keycloak flow", e);
+                return e.getResponse();
             } catch (Exception e) {
                 logger.error("LTI callback processing failed", e);
                 return errorResponse("Authentication failed");

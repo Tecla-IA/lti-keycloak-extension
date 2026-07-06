@@ -16,6 +16,7 @@ import org.keycloak.models.IdentityProviderModel;
 import org.keycloak.models.IdentityProviderQuery;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.RealmModel;
+import org.keycloak.services.managers.AuthenticationManager;
 
 import java.net.URI;
 import java.util.Base64;
@@ -102,6 +103,20 @@ public class LtiLoginInitiationEndpoint {
                     .httpOnly(true)
                     .sameSite(NewCookie.SameSite.NONE) // LTI launches originate cross-site
                     .build();
+
+            // The LTI launch is authoritative about who is logging in. End any existing SSO
+            // session first: prompt=login alone forces the broker redirect but leaves the old
+            // user session alive, and when the platform returns a *different* user Keycloak's
+            // AuthenticationProcessor rejects the flow with different_user_authenticated (400).
+            AuthenticationManager.AuthResult existingAuth =
+                    AuthenticationManager.authenticateIdentityCookie(session, realm, true);
+            if (existingAuth != null && existingAuth.getSession() != null) {
+                logger.infof("LTI login initiation: logging out existing session for user %s",
+                        existingAuth.getUser().getUsername());
+                AuthenticationManager.backchannelLogout(session, existingAuth.getSession(), true);
+            }
+            AuthenticationManager.expireIdentityCookie(session);
+            AuthenticationManager.expireAuthSessionCookie(session);
 
             // Redirect to Keycloak's OIDC auth endpoint with kc_idp_hint to trigger the LTI broker flow.
             // prompt=login forces re-auth so an existing SSO session (e.g. a different account) isn't
